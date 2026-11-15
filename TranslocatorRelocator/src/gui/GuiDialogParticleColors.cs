@@ -19,6 +19,10 @@ namespace TranslocatorRelocator.src.gui
         };
 
         private static readonly int[] PaletteColors = BuildPickerColors();
+        private static readonly string[] ModeLabels = { "Random", "Go Home", "Home Base" };
+        private const int ModeColumnWidth = 115;
+        private const int ModeColumnSpacing = ModeColumnWidth + 10;
+        private const int ModeBarHeight = 16;
 
         private readonly ParticleVisualConfig settings;
         private int selectedMode;
@@ -35,22 +39,22 @@ namespace TranslocatorRelocator.src.gui
                 .WithAlignment(EnumDialogArea.RightMiddle)
                 .WithFixedAlignmentOffset(-GuiStyle.DialogToScreenPadding, 0);
 
+            var modeButtonBounds = new ElementBounds[ModeLabels.Length];
+            for (int i = 0; i < modeButtonBounds.Length; i++)
+            {
+                modeButtonBounds[i] = ElementBounds.Fixed(i * ModeColumnSpacing, 84, ModeColumnWidth, 28);
+            }
+
             SingleComposer = capi.Gui.CreateCompo("translocatorparticleeffects", root)
                 .AddShadedDialogBG(shade)
                 .AddDialogTitleBar("Translocator Particle Effects", OnTitleBarClose)
                 .BeginChildElements(shade)
                 .AddStaticText("Select particle type", CairoFont.WhiteSmallText(),
                     ElementBounds.Fixed(0, 37, 195, 24))
-                .AddDynamicCustomDraw(ElementBounds.Fixed(0, 61, 366, 18),
+                .AddDynamicCustomDraw(ElementBounds.Fixed(0, 61, 366, ModeBarHeight + 2),
                     DrawModeBars, "modeBars")
-                .AddTextToggleButtons(
-                    new[] { "Random", "Go Home", "Home Base" }, CairoFont.WhiteSmallText(),
-                    OnModeSelected,
-                    new[] {
-                        ElementBounds.Fixed(0, 84, 115, 28),
-                        ElementBounds.Fixed(125, 84, 115, 28),
-                        ElementBounds.Fixed(250, 84, 115, 28)
-                    }, "particleMode")
+                .AddTextToggleButtons(ModeLabels, CairoFont.WhiteSmallText(),
+                    OnModeSelected, modeButtonBounds, "particleMode")
 
                 .AddStaticText("Choose color", CairoFont.WhiteSmallText(),
                     ElementBounds.Fixed(0, 126, 195, 24))
@@ -95,20 +99,25 @@ namespace TranslocatorRelocator.src.gui
 
         private void DrawModeBars(Context ctx, ImageSurface surface, ElementBounds bounds)
         {
-            const double width = 115;
-            const double gap = 10;
-            for (int i = 0; i < 3; i++)
+            // Dynamic custom drawing uses texture pixels, while button bounds use GUI units.
+            double guiScale = ElementBounds.scaled(1);
+            ctx.Scale(guiScale, guiScale);
+
+            const double outlineWidth = 1.5;
+            for (int i = 0; i < ModeLabels.Length; i++)
             {
+                double x = i * ModeColumnSpacing;
                 int[] rgb = settings.ActiveRgb(i);
                 ctx.SetSourceRGB(rgb[0] / 255d, rgb[1] / 255d, rgb[2] / 255d);
-                ctx.Rectangle(i * (width + gap), 0, width, 16);
+                ctx.Rectangle(x, 0, ModeColumnWidth, ModeBarHeight);
                 ctx.Fill();
 
                 if (selectedMode == i)
                 {
                     ctx.SetSourceRGB(1, 1, 1);
-                    ctx.LineWidth = 1.5;
-                    ctx.Rectangle(i * (width + gap) + 0.75, 0.75, width - 1.5, 14.5);
+                    ctx.LineWidth = outlineWidth;
+                    ctx.Rectangle(x + outlineWidth / 2, outlineWidth / 2,
+                        ModeColumnWidth - outlineWidth, ModeBarHeight - outlineWidth);
                     ctx.Stroke();
                 }
             }
