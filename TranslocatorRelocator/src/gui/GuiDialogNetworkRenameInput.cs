@@ -14,22 +14,22 @@ namespace TranslocatorRelocator.src.gui
         {
             blockPos = pos;
             oldKey = oldNetwork;
-            ElementBounds background = ElementBounds.FixedSize(365, 153)
-                .WithFixedPadding(GuiStyle.ElementToDialogPadding);
-            ElementBounds main = ElementStdBounds.AutosizedMainDialog
-                .WithAlignment(EnumDialogArea.CenterMiddle);
-            SingleComposer = api.Gui.CreateCompo("networkRenameInput", main)
-                .AddShadedDialogBG(background)
-                .AddDialogTitleBar("Rename Entire Network", () => TryClose())
-                .BeginChildElements(background)
-                .AddStaticText("Current network: " + oldKey, CairoFont.WhiteSmallText(),
-                    ElementBounds.Fixed(0, 15, 340, 25))
-                .AddTextInput(ElementBounds.Fixed(0, 48, 310, 28), OnNameChanged,
-                    CairoFont.TextInput().WithFontSize(20), "newNetwork")
-                .AddSmallButton("Cancel", OnCancel, ElementBounds.Fixed(0, 111, 90, 30))
-                .AddSmallButton("Review Rename", OnReview, ElementBounds.Fixed(204, 111, 140, 30))
-                .EndChildElements()
-                .Compose();
+            const double width = NetworkRenameDialogLayout.Width;
+            const double currentNameY = NetworkRenameDialogLayout.FirstRow;
+            var nameFont = CairoFont.WhiteSmallText().WithWeight(Cairo.FontWeight.Bold);
+            double currentNameHeight = NetworkRenameDialogLayout.NameRowHeight(oldKey, nameFont);
+            double labelY = currentNameY + currentNameHeight + 8;
+            var labelFont = CairoFont.WhiteDetailText();
+            double inputY = labelY + NetworkRenameDialogLayout.TextHeight("New name", labelFont, width) + 4;
+            const double inputHeight = 28;
+            double buttonY = inputY + inputHeight + 12;
+
+            var composer = NetworkRenameDialogLayout.Begin(api, "networkRenameInput", DialogTitle, buttonY);
+            NetworkRenameDialogLayout.AddNameRow(composer, "Current name", oldKey, nameFont, currentNameY, currentNameHeight)
+                .AddStaticText("New name", labelFont, ElementBounds.Fixed(0, labelY, width, inputY - labelY))
+                .AddTextInput(ElementBounds.Fixed(0, inputY, width, inputHeight), OnNameChanged,
+                    CairoFont.TextInput().WithFontSize(16), "newNetwork");
+            SingleComposer = NetworkRenameDialogLayout.Finish(composer, buttonY, "Review Rename", OnCancel, OnReview);
             SingleComposer.GetTextInput("newNetwork").SetMaxLines(1);
             SingleComposer.GetTextInput("newNetwork").SetValue(oldNetwork);
         }

@@ -27,7 +27,7 @@ namespace TranslocatorRelocator.src.gui
         private readonly ParticleVisualConfig settings;
         private int selectedMode;
 
-        public GuiDialogParticleColors(ICoreClientAPI capi, int initialMode) : base("Translocator Particle Effects", capi)
+        public GuiDialogParticleColors(ICoreClientAPI capi, int initialMode) : base("Particle Configurator", capi)
         {
             settings = Core.ParticleVisuals ?? new ParticleVisualConfig();
             settings.Sanitize();
@@ -47,7 +47,7 @@ namespace TranslocatorRelocator.src.gui
 
             SingleComposer = capi.Gui.CreateCompo("translocatorparticleeffects", root)
                 .AddShadedDialogBG(shade)
-                .AddDialogTitleBar("Translocator Particle Effects", OnTitleBarClose)
+                .AddDialogTitleBar(DialogTitle, OnTitleBarClose)
                 .BeginChildElements(shade)
                 .AddStaticText("Select particle type", CairoFont.WhiteSmallText(),
                     ElementBounds.Fixed(0, 37, 195, 24))

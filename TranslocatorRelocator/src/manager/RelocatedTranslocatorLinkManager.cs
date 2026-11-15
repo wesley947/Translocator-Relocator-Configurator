@@ -1,6 +1,8 @@
 using System.Linq;
+using System;
 using System.Text;
 using System.Collections.Generic;
+using TranslocatorRelocator.src.block;
 using Vintagestory.API.Server;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Util;
@@ -14,6 +16,8 @@ namespace TranslocatorRelocator.src.manager
         public Dictionary<BlockPos, string> rtData; //Relocated Translocator Data
         public Dictionary<string, List<BlockPos>> links = new();
         const string RTKEY = "rtData";
+        private const string MapModesSaveKey = "trfMapTravelModesV1";
+        private Dictionary<BlockPos, bool> mapTravelModes = new();
 
         public RelocatedTranslocatorLinkManager(ICoreServerAPI api)
         {
@@ -33,11 +37,77 @@ namespace TranslocatorRelocator.src.manager
             {
                 rtData = new Dictionary<BlockPos, string>();
             }
+
+            byte[] modeData = api.WorldManager.SaveGame.GetData(MapModesSaveKey);
+            if (modeData == null) return;
+            try
+            {
+                mapTravelModes = SerializerUtil.Deserialize<Dictionary<BlockPos, bool>>(modeData) ?? new();
+            }
+            catch (Exception ex)
+            {
+                api.Logger.Warning("Could not read the translocator map mode cache: {0}", ex.Message);
+            }
         }
 
         public void Saving()
         {
             api.WorldManager.SaveGame.StoreData(RTKEY, SerializerUtil.Serialize(rtData));
+            api.WorldManager.SaveGame.StoreData(MapModesSaveKey, SerializerUtil.Serialize(mapTravelModes));
+        }
+
+        internal void RecordMapTravelMode(BlockPos position, bool goHome)
+        {
+            if (rtData?.ContainsKey(position) == true &&
+                (!mapTravelModes.TryGetValue(position, out bool savedMode) || savedMode != goHome))
+                mapTravelModes[position.Copy()] = goHome;
+        }
+
+        internal bool TryGetMapTravelMode(BlockPos position, out bool goHome)
+        {
+            return mapTravelModes.TryGetValue(position, out goHome);
+        }
+
+        internal void BackfillMapTravelModes()
+        {
+            int chunkSize = api.WorldManager.ChunkSize;
+            // This API reads detached saved columns before RunGame. Group nearby translocators
+            // so each column is read at most once, and retain only their travel modes.
+            var unknownColumns = rtData
+                .Where(pair => pair.Key.dimension == 0 && !string.IsNullOrEmpty(pair.Value) &&
+                    !mapTravelModes.ContainsKey(pair.Key))
+                .Select(pair => pair.Key)
+                .GroupBy(pos => (X: pos.X / chunkSize, Z: pos.Z / chunkSize));
+            foreach (var column in unknownColumns)
+            {
+                IServerChunk[] chunks = null;
+                try
+                {
+                    chunks = api.WorldManager.BlockingLoadChunkColumn(column.Key.X, column.Key.Z);
+                    if (chunks == null) continue;
+
+                    foreach (BlockPos pos in column)
+                    {
+                        int y = pos.Y / chunkSize;
+                        if (pos.Y < 0 || y >= chunks.Length) continue;
+                        if (chunks[y]?.BlockEntities?.TryGetValue(pos, out var entity) == true &&
+                            entity is BlockEntityRelocatedTranslocator translocator)
+                            RecordMapTravelMode(pos, translocator.TravelsHome);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    api.Logger.Warning("Could not read saved translocator modes in column {0}, {1}: {2}",
+                        column.Key.X, column.Key.Z, ex.Message);
+                }
+                finally
+                {
+                    if (chunks != null)
+                    {
+                        foreach (IServerChunk chunk in chunks) chunk?.Dispose();
+                    }
+                }
+            }
         }
 
         private void RegisterCommands(ICoreServerAPI api)
@@ -85,6 +155,7 @@ namespace TranslocatorRelocator.src.manager
         private TextCommandResult OnCleanAllDataRequest(TextCommandCallingArgs args)
         {
             rtData.Clear();
+            mapTravelModes.Clear();
             UpdateLinks();
             return TextCommandResult.Success("Wiped all translocator data, hope this was intentional!");
         }
@@ -132,6 +203,7 @@ namespace TranslocatorRelocator.src.manager
 
         public void RemoveKey(BlockPos key)
         {
+            mapTravelModes.Remove(key);
             if (HasKey(key))
             {
                 rtData.Remove(key);

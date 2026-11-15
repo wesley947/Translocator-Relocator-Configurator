@@ -1,9 +1,9 @@
 # Translocator Relocator +Configurator
 
-An enhanced version of **Translocator Relocator** for Vintage Story 1.22+, building upon the original mod by **Windows98** and the compatibility fork by **Tirello**.
+An enhanced version of **Translocator Relocator** for Vintage Story 1.22.7, building upon the original mod by **Windows98** and the compatibility fork by **Tirello**.
 
 **Mod ID:** `translocatorconfigurator`  
-**Version:** 1.0.11  
+**Version:** 1.0.12<br>
 **License:** MIT
 
 ## Features
@@ -15,7 +15,7 @@ Relocate repaired static translocators, connect them into named networks, and en
 - **Home Base Destinations:** Designate one Home Base translocator per network.
 - **Travel Modes:** Right-click to toggle between Random and Go Home.
 - **Visual Indicators:** Original green particles for Random, red for Go Home, and purple for the designated Home Base.
-- **Particle Effects Editor (v1.0.11):** Choose among nine vivid swatches and adjust independent 30–100% brightness (5% steps) for Random, Go Home, and Home Base. The original rich colors are reproduced at 60%; higher settings blend toward pastels. Set shared particle flow from 60% to 140%, or use **Use Defaults** to restore the original colors, 60% brightness for each mode, and 100% flow. Changes preview live and save per client.
+- **Particle Configurator** offers nine color swatches and independent 30–100% brightness for Random, Go Home, and Home Base. Set shared particle flow from 60% to 140%. Changes preview live and save per client. **Use Defaults** restores the original colors, 60% brightness, and 100% flow. Particles glow in darkness with or without VSPT Path Tracing.
 - **Network Dropdown:** Select existing networks or enter names manually.
 - **Network-Wide Renaming:** Rename an entire network, including translocators in unloaded chunks.
 - **Safety Confirmations:** Prevent accidental Home Base replacement and conflicting network names.
@@ -23,16 +23,18 @@ Relocate repaired static translocators, connect them into named networks, and en
 
 ## Controls
 
+**World map overlay (single-player)** — Open the full world map and enable **Translocators** to see possible routes for relocated translocators. The overlay starts off and remembers your last choice. Use **Mode dots** to toggle the color-coded markers and **Networks** to filter the overlay. Network filters are saved per player and world. If a destination's travel mode is unavailable, its dot appears gray.
+
 | Action | Control |
 |---|---|
 | Toggle Random / Go Home | Right-click |
 | Open Translocator Configurator | Shift + Right-click |
 | Rename entire network | Shift + Right-click the designated Home Base translocator |
-| Open Particle Effects | Shift + Right-click, then **Particle Colors...** |
+| Open Particle Configurator | Shift + Right-click, then **Particle Colors...** |
 
 **Important:** Network-wide renaming is available only from the designated Home Base translocator.
 
-Particle Effects preferences are client-side, stored in `ModConfig/translocatorconfigurator-particles.json`. Teleportation burst particles are unchanged in v1.0.11; the customizable colors and flow apply to falling particle streams.
+Particle Configurator preferences are stored locally in `ModConfig/translocatorconfigurator-particles.json`. The customizable colors and flow apply to falling particle streams.
 
 ## Installation and Upgrading
 
@@ -61,7 +63,7 @@ A safer network-repair feature is being considered for a future release.
 Requirements:
 
 - .NET 10 SDK
-- Vintage Story 1.22+ installation
+- Vintage Story 1.22.7 installation
 
 ```powershell
 $env:VINTAGE_STORY = "$env:APPDATA\Vintagestory"

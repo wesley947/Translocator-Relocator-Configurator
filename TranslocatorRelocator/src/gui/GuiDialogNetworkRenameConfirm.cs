@@ -14,22 +14,24 @@ namespace TranslocatorRelocator.src.gui
         {
             blockPos = pos;
             rename = details;
-            ElementBounds background = ElementBounds.FixedSize(440, 158)
-                .WithFixedPadding(GuiStyle.ElementToDialogPadding);
-            ElementBounds main = ElementStdBounds.AutosizedMainDialog
-                .WithAlignment(EnumDialogArea.CenterMiddle);
-            SingleComposer = api.Gui.CreateCompo("networkRenameConfirm", main)
-                .AddShadedDialogBG(background)
-                .AddDialogTitleBar("Confirm Network Rename", () => TryClose())
-                .BeginChildElements(background)
-                .AddStaticText("Rename '" + rename.OldKey + "' to '" + rename.NewKey + "'?",
-                    CairoFont.WhiteSmallText(), ElementBounds.Fixed(0, 15, 425, 32))
-                .AddStaticText("This will update " + rename.ExpectedCount + " translocators, including unloaded areas.",
-                    CairoFont.WhiteSmallText(), ElementBounds.Fixed(0, 58, 425, 35))
-                .AddSmallButton("Cancel", OnCancel, ElementBounds.Fixed(0, 116, 100, 30))
-                .AddSmallButton("Rename All", OnConfirm, ElementBounds.Fixed(303, 116, 120, 30))
-                .EndChildElements()
-                .Compose();
+            const double width = NetworkRenameDialogLayout.Width;
+            const double currentNameY = NetworkRenameDialogLayout.FirstRow;
+            var nameFont = CairoFont.WhiteSmallText().WithWeight(Cairo.FontWeight.Bold);
+            double currentNameHeight = NetworkRenameDialogLayout.NameRowHeight(rename.OldKey, nameFont);
+            double newNameHeight = NetworkRenameDialogLayout.NameRowHeight(rename.NewKey, nameFont);
+            double newNameY = currentNameY + currentNameHeight + 4;
+            double summaryY = newNameY + newNameHeight + 8;
+            string unit = rename.ExpectedCount == 1 ? "translocator" : "translocators";
+            string summary = $"Updates {rename.ExpectedCount} {unit}, including any in unloaded areas.";
+            var summaryFont = CairoFont.WhiteDetailText();
+            double summaryHeight = NetworkRenameDialogLayout.TextHeight(summary, summaryFont, width);
+            double buttonY = summaryY + summaryHeight + 12;
+
+            var composer = NetworkRenameDialogLayout.Begin(api, "networkRenameConfirm", DialogTitle, buttonY);
+            NetworkRenameDialogLayout.AddNameRow(composer, "Current name", rename.OldKey, nameFont, currentNameY, currentNameHeight);
+            NetworkRenameDialogLayout.AddNameRow(composer, "New name", rename.NewKey, nameFont, newNameY, newNameHeight)
+                .AddStaticText(summary, summaryFont, ElementBounds.Fixed(0, summaryY, width, summaryHeight));
+            SingleComposer = NetworkRenameDialogLayout.Finish(composer, buttonY, "Rename All", OnCancel, OnConfirm);
         }
         private bool OnCancel() { TryClose(); return true; }
         private bool OnConfirm()

@@ -4,5 +4,7 @@
     "dialog-title-configurator": "Translocator Configurator",
     "block-interaction-toggle-travel-mode-text": "Toggle Travel Mode",
     "block-info-link-key-text": "Key: {0}",
-    "block-info-linked-status": "Linked"
+    "block-info-linked-status": "Linked",
+    "game:maplayer-translocatorconfigurator-map": "Translocators",
+    "game:maplayer-translocatorconfigurator-dots": "Mode dots"
 }

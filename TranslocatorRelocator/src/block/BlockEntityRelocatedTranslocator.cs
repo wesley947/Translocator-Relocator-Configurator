@@ -49,6 +49,7 @@ namespace TranslocatorRelocator.src.block
         private long somebodyIsTeleportingReceivedTotalMs;
 
         public BlockPos TargetLocation => tpLocation;
+        internal bool TravelsHome => travelHome;
 
         private BlockEntityAnimationUtil animUtil => GetBehavior<BEBehaviorAnimatable>().animUtil;
 
@@ -331,6 +332,7 @@ namespace TranslocatorRelocator.src.block
                 change = true;
             }
             if (change) MarkDirty();
+            Core.linkManager.RecordMapTravelMode(Pos, travelHome);
         }
 
         // rtData is authoritative for bulk renames; this handles even unloaded locations.
@@ -400,6 +402,7 @@ namespace TranslocatorRelocator.src.block
             if (Api.Side == EnumAppSide.Server)
             {
                 Core.linkManager.AddOrSetKey(Pos);
+                Core.linkManager.RecordMapTravelMode(Pos, travelHome);
             }
         }
 
@@ -543,6 +546,7 @@ namespace TranslocatorRelocator.src.block
 
             homeDesignationVisual = Core.homeManager.IsHome(Pos, linkKey);
             if (travelHome && Core.homeManager.GetHome(linkKey) == null) travelHome = false;
+            Core.linkManager.RecordMapTravelMode(Pos, travelHome);
             MarkDirty();
             Notify(serverPlayer, "Network settings saved" + (homeDesignationVisual ? "; this portal is Home." : "."));
         }
@@ -599,7 +603,12 @@ namespace TranslocatorRelocator.src.block
             }
             if (Core.homeManager.IsHome(Pos, linkKey))
             {
-                if (travelHome) { travelHome = false; MarkDirty(); }
+                if (travelHome)
+                {
+                    travelHome = false;
+                    Core.linkManager.RecordMapTravelMode(Pos, travelHome);
+                    MarkDirty();
+                }
                 Notify(serverPlayer, "This is the network Home. Travel mode: RANDOM.");
                 return;
             }
@@ -609,6 +618,7 @@ namespace TranslocatorRelocator.src.block
                 return;
             }
             travelHome = !travelHome;
+            Core.linkManager.RecordMapTravelMode(Pos, travelHome);
             MarkDirty();
             Notify(serverPlayer, "Network '" + linkKey + "' - travel mode: " + (travelHome ? "HOME" : "RANDOM"));
         }

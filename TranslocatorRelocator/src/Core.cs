@@ -6,11 +6,14 @@ using TranslocatorRelocator.src.manager;
 using TranslocatorRelocator.src.block;
 using HarmonyLib;
 using Vintagestory.API.Client;
+using Vintagestory.GameContent;
+using TranslocatorRelocator.src.map;
 
 namespace TranslocatorRelocator.src
 {
     public class Core : ModSystem
     {
+        internal IClientNetworkChannel MapChannel { get; private set; }
         private static Harmony harmony;
         private static ICoreAPI api;
         private static Config config;
@@ -45,6 +48,14 @@ namespace TranslocatorRelocator.src
 
         public override void StartClientSide(ICoreClientAPI api)
         {
+            MapChannel = api.Network.RegisterChannel(TranslocatorMapLayer.Code)
+                .RegisterMessageType<MapRequest>()
+                .RegisterMessageType<MapSnapshot>()
+                .SetMessageHandler<MapSnapshot>(snapshot => TranslocatorMapLayer.ReceiveSnapshot(api, snapshot));
+            var worldMap = api.ModLoader.GetModSystem<WorldMapManager>();
+            worldMap?.RegisterMapLayer<TranslocatorMapLayer>(TranslocatorMapLayer.Code, 2);
+            worldMap?.RegisterMapLayer<TranslocatorDotsToggle>(TranslocatorDotsToggle.Code, 2.1);
+
             visualClientApi = api;
             try
             {
@@ -83,6 +94,24 @@ namespace TranslocatorRelocator.src
             homeManager = new TranslocatorHomeManager(sapi);
             sapi.Event.SaveGameLoaded += homeManager.Loading;
             sapi.Event.GameWorldSave += homeManager.Saving;
+
+            if (!sapi.Server.IsDedicated)
+            {
+                sapi.Event.ServerRunPhase(EnumServerRunPhase.WorldReady, linkManager.BackfillMapTravelModes);
+                var mapChannel = sapi.Network.RegisterChannel(TranslocatorMapLayer.Code)
+                    .RegisterMessageType<MapRequest>()
+                    .RegisterMessageType<MapSnapshot>();
+                mapChannel.SetMessageHandler<MapRequest>((player, request) => sapi.Event.EnqueueMainThreadTask(() =>
+                {
+                    if (player.Entity == null || player.ConnectionState != EnumClientState.Playing ||
+                        !player.HasPrivilege(Privilege.controlserver) ||
+                        (!player.HasPrivilege("allowMap") && !sapi.World.Config.GetBool("allowMap", true)))
+                        return;
+
+                    var snapshot = MapSnapshot.Build(linkManager, homeManager, request.Id, player.Entity.Pos.Dimension);
+                    mapChannel.SendPacket(snapshot, player);
+                }, TranslocatorMapLayer.Code));
+            }
 
             harmony?.PatchCategory(ServerPatchCategory);
         }
