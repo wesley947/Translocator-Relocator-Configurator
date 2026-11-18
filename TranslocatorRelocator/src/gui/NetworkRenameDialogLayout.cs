@@ -21,7 +21,7 @@ namespace TranslocatorRelocator.src.gui
                 .WithFixedPadding(padding);
 
             // The stock title bar restores saved positions and lets players move the window.
-            return api.Gui.CreateCompo(key, ElementStdBounds.AutosizedMainDialog)
+            return api.Gui.CreateCompo(key, ConfiguratorFrame.Centered(background))
                 .AddShadedDialogBG(background, withTitleBar: false)
                 .AddStaticCustomDraw(ElementBounds.Fixed(3, 3, outerWidth - 6, headerHeight - 3),
                     (ctx, _, bounds) =>

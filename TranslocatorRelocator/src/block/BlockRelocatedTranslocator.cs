@@ -58,7 +58,9 @@ namespace TranslocatorRelocator.src.block
                 new WorldInteraction
                 {
                     ActionLangCode = "translocatorrelocatorfork:block-interaction-toggle-travel-mode-text",
-                    MouseButton = EnumMouseButton.Right
+                    MouseButton = EnumMouseButton.Right,
+                    ShouldApply = (_, target, _) => (target ?? selection) is not { } selected ||
+                        world.BlockAccessor.GetBlockEntity(selected.Position) is not BlockEntityRelocatedTranslocator { IsHomeBase: true }
                 },
                 new WorldInteraction
                 {

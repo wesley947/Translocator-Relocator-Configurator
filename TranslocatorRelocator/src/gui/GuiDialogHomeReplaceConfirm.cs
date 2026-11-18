@@ -19,8 +19,7 @@ namespace TranslocatorRelocator.src.gui
             expectedHome = existingHome;
 
             ElementBounds bg = ElementBounds.FixedSize(430, 145).WithFixedPadding(GuiStyle.ElementToDialogPadding);
-            ElementBounds main = ElementStdBounds.AutosizedMainDialog
-                .WithAlignment(EnumDialogArea.CenterMiddle);
+            ElementBounds main = ConfiguratorFrame.Centered(bg);
             SingleComposer = capi.Gui.CreateCompo("translocatorHomeConfirm", main)
                 .AddShadedDialogBG(bg)
                 .AddDialogTitleBar("Replace Network Home?", () => TryClose())

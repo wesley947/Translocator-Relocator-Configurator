@@ -17,7 +17,9 @@ namespace TranslocatorRelocator.src.manager
         public Dictionary<string, List<BlockPos>> links = new();
         const string RTKEY = "rtData";
         private const string MapModesSaveKey = "trfMapTravelModesV1";
+        private const string TravelSettingsSaveKey = "trfNetworkTravelSettingsV1";
         private Dictionary<BlockPos, bool> mapTravelModes = new();
+        private Dictionary<string, NetworkTravelSettings> travelSettings = new();
 
         public RelocatedTranslocatorLinkManager(ICoreServerAPI api)
         {
@@ -38,6 +40,28 @@ namespace TranslocatorRelocator.src.manager
                 rtData = new Dictionary<BlockPos, string>();
             }
 
+            travelSettings = new();
+            byte[] travelData = api.WorldManager.SaveGame.GetData(TravelSettingsSaveKey);
+            if (travelData != null)
+            {
+                try
+                {
+                    var saved = SerializerUtil.Deserialize<Dictionary<string, NetworkTravelSettings>>(travelData);
+                    if (saved != null)
+                    {
+                        foreach (var (key, settings) in saved)
+                        {
+                            if (!links.ContainsKey(key) || settings == null) continue;
+                            SetTravelSettings(key, settings.ChargeUpTenths, NetworkTravelSettings.MigrateLanding(settings.Landing));
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    api.Logger.Warning("Could not read translocator network travel settings: {0}", ex.Message);
+                }
+            }
+
             byte[] modeData = api.WorldManager.SaveGame.GetData(MapModesSaveKey);
             if (modeData == null) return;
             try
@@ -54,6 +78,21 @@ namespace TranslocatorRelocator.src.manager
         {
             api.WorldManager.SaveGame.StoreData(RTKEY, SerializerUtil.Serialize(rtData));
             api.WorldManager.SaveGame.StoreData(MapModesSaveKey, SerializerUtil.Serialize(mapTravelModes));
+            api.WorldManager.SaveGame.StoreData(TravelSettingsSaveKey, SerializerUtil.Serialize(travelSettings));
+        }
+
+        private static readonly NetworkTravelSettings DefaultTravelSettings = new();
+
+        internal NetworkTravelSettings GetTravelSettings(string key) =>
+            key != null && travelSettings.TryGetValue(key, out var settings) ? settings : DefaultTravelSettings;
+
+        internal void SetTravelSettings(string key, int chargeUpTenths, TravelLanding landing)
+        {
+            travelSettings[key] = new NetworkTravelSettings
+            {
+                ChargeUpTenths = TranslocatorChargeUp.Validate(chargeUpTenths),
+                Landing = NetworkTravelSettings.IsLanding(landing) ? landing : TravelLanding.Front
+            };
         }
 
         internal void RecordMapTravelMode(BlockPos position, bool goHome)
@@ -156,6 +195,7 @@ namespace TranslocatorRelocator.src.manager
         {
             rtData.Clear();
             mapTravelModes.Clear();
+            travelSettings.Clear();
             UpdateLinks();
             return TextCommandResult.Success("Wiped all translocator data, hope this was intentional!");
         }
@@ -184,12 +224,14 @@ namespace TranslocatorRelocator.src.manager
                 .Select(pair => pair.Key).ToArray();
             if (positions.Length == 0) throw new System.InvalidOperationException("Source network no longer exists.");
             foreach (BlockPos position in positions) rtData[position] = newKey;
+            if (travelSettings.Remove(oldKey, out var settings)) travelSettings[newKey] = settings;
             UpdateLinks();
             return positions.Length;
         }
 
         public void AddOrSetKey(BlockPos key, string linkKey = "")
         {
+            rtData.TryGetValue(key, out string previousNetwork);
             if (HasKey(key))
             {
                 rtData[key] = linkKey;
@@ -199,17 +241,22 @@ namespace TranslocatorRelocator.src.manager
                 rtData.Add(key, linkKey);
             }
             UpdateLinks();
+            RemoveOrphanedTravelSettings(previousNetwork);
         }
 
         public void RemoveKey(BlockPos key)
         {
             mapTravelModes.Remove(key);
-            if (HasKey(key))
+            if (rtData.Remove(key, out string network))
             {
-                rtData.Remove(key);
                 UpdateLinks();
-                return;
+                RemoveOrphanedTravelSettings(network);
             }
+        }
+
+        private void RemoveOrphanedTravelSettings(string network)
+        {
+            if (!string.IsNullOrEmpty(network) && !links.ContainsKey(network)) travelSettings.Remove(network);
         }
 
         public void UpdateLinks()

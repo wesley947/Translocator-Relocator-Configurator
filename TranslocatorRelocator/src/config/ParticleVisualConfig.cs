@@ -10,6 +10,7 @@ namespace TranslocatorRelocator.src.config
         public const string DefaultNormal = "#16A064";
         public const string DefaultGoHome = "#FF3C24";
         public const string DefaultHome = "#6E37DC";
+        public const int DefaultBrightness = 60;
 
         // Legacy field retained for migrating old toggle-based settings.
         public bool UseDefaults = false;
@@ -19,9 +20,9 @@ namespace TranslocatorRelocator.src.config
         public int ParticleFlow = 100;
 
         // Separate shade controls for each state; 60% reproduces the original color.
-        public int NormalBrightness = 60;
-        public int GoHomeBrightness = 60;
-        public int HomeBrightness = 60;
+        public int NormalBrightness = DefaultBrightness;
+        public int GoHomeBrightness = DefaultBrightness;
+        public int HomeBrightness = DefaultBrightness;
 
         public int EffectiveFlow => Math.Clamp(ParticleFlow, 60, 140);
 
@@ -77,15 +78,14 @@ namespace TranslocatorRelocator.src.config
             }
         }
 
-        // This transforms particle emission RGB only. The saved swatch color remains
-        // unchanged so its selection highlight always matches the base color.
+        // Compute the rendered shade while keeping the saved palette color intact.
         public int[] ActiveRgb(int mode)
         {
             int[] rgb = ParseRgb(GetColor(mode));
             int brightness = ClampBrightness(GetBrightness(mode));
-            if (brightness == 60) return rgb;
+            if (brightness == DefaultBrightness) return rgb;
 
-            if (brightness < 60)
+            if (brightness < DefaultBrightness)
             {
                 // Minimum at 30% is half of the original RGB: dark, but not black.
                 double scale = 0.5 + (brightness - 30) / 60d;
@@ -96,7 +96,7 @@ namespace TranslocatorRelocator.src.config
             {
                 // At 100%, blend 58% toward white for a visible pastel shade.
                 // Values never whiten out entirely unless the base swatch is white.
-                double whiteMix = 0.58 * (brightness - 60) / 40d;
+                double whiteMix = 0.58 * (brightness - DefaultBrightness) / 40d;
                 for (int i = 0; i < 3; i++)
                     rgb[i] = (int)Math.Round(rgb[i] + (255 - rgb[i]) * whiteMix);
             }
@@ -114,9 +114,9 @@ namespace TranslocatorRelocator.src.config
             GoHome = DefaultGoHome;
             NetworkHome = DefaultHome;
             ParticleFlow = 100;
-            NormalBrightness = 60;
-            GoHomeBrightness = 60;
-            HomeBrightness = 60;
+            NormalBrightness = DefaultBrightness;
+            GoHomeBrightness = DefaultBrightness;
+            HomeBrightness = DefaultBrightness;
             UseDefaults = false;
         }
 

@@ -7,8 +7,8 @@
                     "Tirello",
                     "Lingam"
                 ],
-    "description":  "Relocate translocators, build named networks with Home Bases, customize particles, and view routes on the single-player world map. Original by Windows98 and forked by Tirello.",
-    "version":  "1.0.12",
+    "description":  "Move and link translocators, customize their charge-up and particles, and see routes on the single-player map.",
+    "version":  "1.0.15",
     "dependencies":  {
                          "game":  "1.22.7"
                      }

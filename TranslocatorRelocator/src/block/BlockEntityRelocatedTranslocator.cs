@@ -15,7 +15,7 @@ using TranslocatorRelocator.src.gui;
 
 namespace TranslocatorRelocator.src.block
 {
-    public class BlockEntityRelocatedTranslocator : BlockEntityTeleporterBase
+    public partial class BlockEntityRelocatedTranslocator : BlockEntityTeleporterBase
     {
         public BlockPos tpLocation;
 
@@ -31,6 +31,8 @@ namespace TranslocatorRelocator.src.block
 
         private bool travelHome;
         private bool homeDesignationVisual;
+        internal bool IsHomeBase => homeDesignationVisual;
+        private int chargeUpTenths = TranslocatorChargeUp.ModDefault;
         private GuiDialogHomeReplaceConfirm homeConfirmDialog;
         private GuiDialogNetworkRenameConfirm networkRenameConfirmDialog;
 
@@ -53,32 +55,9 @@ namespace TranslocatorRelocator.src.block
 
         private BlockEntityAnimationUtil animUtil => GetBehavior<BEBehaviorAnimatable>().animUtil;
 
-        public override Vec3d GetTarget(Entity forEntity)
-        {
-            BlockPos destPos = null;
-            if (travelHome && Api.Side == EnumAppSide.Server)
-            {
-                var home = Core.homeManager?.GetHome(linkKey);
-                if (home != null && !home.Equals(Pos) && Array.Exists(links, p => p.Equals(home)))
-                {
-                    destPos = home;
-                }
-            }
-            if (destPos == null)
-            {
-                Random random = new Random();
-                destPos = links[random.Next(links.Length)];
-            }
-
-            Block destBlock = Api.World.BlockAccessor.GetBlock(destPos);
-            BlockFacing facing = BlockFacing.FromCode(destBlock?.Variant?["side"])?.Opposite ?? BlockFacing.NORTH;
-
-            return destPos.ToVec3d().Add(0.5 + facing.Normali.X, 1.0, 0.5 + facing.Normali.Z);
-        }
-
         public BlockEntityRelocatedTranslocator()
         {
-            TeleportWarmupSec = 3f;
+            TeleportWarmupSec = TranslocatorChargeUp.ToSeconds(chargeUpTenths);
         }
 
         public override void Initialize(ICoreAPI api)
@@ -91,8 +70,15 @@ namespace TranslocatorRelocator.src.block
             if (api.World.Side == EnumAppSide.Client)
             {
                 float rotateY = base.Block.Shape.rotateY;
-                animUtil.InitializeAnimator("translocator", null, null, new Vec3f(0f, rotateY, 0f));
+                var shapePath = Block.Shape.Base.Clone().WithPathPrefixOnce("shapes/").WithPathAppendixOnce(".json");
+                var shape = Shape.TryGet(api, shapePath);
+                TranslocatorChargeUp.ExtendSpinAnimation(shape);
+                animUtil.InitializeAnimator("translocatorconfigurator-spin", shape, null, new Vec3f(0f, rotateY, 0f));
                 updateSoundState();
+            }
+            else
+            {
+                RefreshChargeUp();
             }
         }
 
@@ -155,7 +141,7 @@ namespace TranslocatorRelocator.src.block
 
         public override void OnEntityCollide(Entity entity)
         {
-            if (isLinked)
+            if (isLinked && !ShouldHoldArrival(entity))
             {
                 base.OnEntityCollide(entity);
             }
@@ -168,7 +154,7 @@ namespace TranslocatorRelocator.src.block
                 return;
             }
 
-            if (Api.World.ElapsedMilliseconds - somebodyIsTeleportingReceivedTotalMs > 6000)
+            if (Api.World.ElapsedMilliseconds - somebodyIsTeleportingReceivedTotalMs > Math.Max(6000, chargeUpTenths * 100 + 1000))
             {
                 somebodyIsTeleporting = false;
             }
@@ -208,7 +194,7 @@ namespace TranslocatorRelocator.src.block
                     Animation = "teleport",
                     Code = "teleport",
                     AnimationSpeed = 1f,
-                    EaseInSpeed = 1f,
+                    EaseInSpeed = TranslocatorChargeUp.SpinEaseIn(chargeUpTenths),
                     EaseOutSpeed = 2f,
                     Weight = 1f,
                     BlendMode = EnumAnimationBlendMode.Add
@@ -304,6 +290,8 @@ namespace TranslocatorRelocator.src.block
         private void OnServerGameTick250ms(float dt)
         {
             ReconcileNetworkName();
+            RefreshChargeUp();
+            ReleaseDepartedArrivals();
             if (linkKey.Length > 0 && isLinked)
             {
                 try
@@ -316,6 +304,13 @@ namespace TranslocatorRelocator.src.block
                     Api.Logger.Error(e);
                 }
             }
+            else if (tpingEntities.Count > 0 || somebodyIsTeleporting)
+            {
+                tpingEntities.Clear();
+                somebodyIsTeleporting = false;
+                MarkDirty();
+            }
+            FinishTravelTick();
         }
 
         private void OnServerGameTick1s(float dt)
@@ -356,6 +351,7 @@ namespace TranslocatorRelocator.src.block
 
         protected override void didTeleport(Entity entity)
         {
+            HoldCompletedArrival(entity);
             if (entity is EntityPlayer)
             {
                 manager.DidTranslocateServer((entity as EntityPlayer).Player as IServerPlayer);
@@ -408,6 +404,7 @@ namespace TranslocatorRelocator.src.block
 
         public override void OnBlockRemoved()
         {
+            ClearHeldArrivals();
             base.OnBlockRemoved();
             if (Api.Side == EnumAppSide.Server)
             {
@@ -420,6 +417,7 @@ namespace TranslocatorRelocator.src.block
 
         public override void OnBlockUnloaded()
         {
+            ClearHeldArrivals();
             base.OnBlockUnloaded();
             translocatingSound?.Dispose();
         }
@@ -493,6 +491,11 @@ namespace TranslocatorRelocator.src.block
         public override void OnReceivedClientPacket(IPlayer player, int packetid, byte[] data)
         {
             if (Api.Side != EnumAppSide.Server || player is not IServerPlayer serverPlayer) return;
+            if (packetid == 1007)
+            {
+                ApplyTravelSettings(serverPlayer, data);
+                return;
+            }
             if (packetid == 1004 || packetid == 1006)
             {
                 HandleRenameRequest(serverPlayer, packetid, data);
@@ -501,7 +504,8 @@ namespace TranslocatorRelocator.src.block
             if (packetid != 1002) return;
 
             EditLinkKeyPacket request = SerializerUtil.Deserialize<EditLinkKeyPacket>(data);
-            string newKey = (request?.LinkKey ?? "").Trim();
+            if (request == null) return;
+            string newKey = (request.LinkKey ?? "").Trim();
             if (newKey.Length > 16)
             {
                 Notify(serverPlayer, "Network name must be 16 characters or fewer.");
@@ -512,6 +516,9 @@ namespace TranslocatorRelocator.src.block
                 Notify(serverPlayer, "Name the network before setting its Home.");
                 return;
             }
+
+            bool wasHome = Core.homeManager.IsHome(Pos, linkKey);
+            if (linkKey == newKey && wasHome == request.IsHome) return;
 
             BlockPos existingHome = Core.homeManager.GetHome(newKey);
             if (request.IsHome && existingHome != null && !existingHome.Equals(Pos) &&
@@ -527,7 +534,6 @@ namespace TranslocatorRelocator.src.block
                 return;
             }
 
-            bool wasHome = Core.homeManager.IsHome(Pos, linkKey);
             if (linkKey != newKey)
             {
                 Core.homeManager.RemoveAt(Pos);
@@ -547,6 +553,7 @@ namespace TranslocatorRelocator.src.block
             homeDesignationVisual = Core.homeManager.IsHome(Pos, linkKey);
             if (travelHome && Core.homeManager.GetHome(linkKey) == null) travelHome = false;
             Core.linkManager.RecordMapTravelMode(Pos, travelHome);
+            RefreshChargeUp();
             MarkDirty();
             Notify(serverPlayer, "Network settings saved" + (homeDesignationVisual ? "; this portal is Home." : "."));
         }
@@ -559,7 +566,7 @@ namespace TranslocatorRelocator.src.block
                 guiDialogLinkKeyInput = new GuiDialogLinkKeyInput(
                     Lang.Get("translocatorrelocatorfork:dialog-title-configurator"),
                     Pos, current.LinkKey ?? "", current.IsHome, current.NetworkNames,
-                    current.IsHome ? 2 : (travelHome ? 1 : 0), Api as ICoreClientAPI);
+                    current.IsHome ? 2 : (travelHome ? 1 : 0), current.TravelSettings, Api as ICoreClientAPI);
                 guiDialogLinkKeyInput.TryOpen();
             }
             else if (packetid == 1003)
@@ -582,12 +589,14 @@ namespace TranslocatorRelocator.src.block
         public void OnRightClick(IPlayer byPlayer)
         {
             if (Api is not ICoreServerAPI coreServerAPI || byPlayer is not IServerPlayer serverPlayer) return;
+            ReconcileNetworkName();
             if (byPlayer.Entity?.Controls?.ShiftKey == true)
             {
                 var current = new EditLinkKeyPacket
                 {
                     LinkKey = linkKey,
                     IsHome = Core.homeManager.IsHome(Pos, linkKey),
+                    TravelSettings = MakeTravelSettingsSnapshot(),
                     NetworkNames = Core.linkManager.links.Keys
                         .Where(name => !string.IsNullOrWhiteSpace(name))
                         .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray()
@@ -627,13 +636,21 @@ namespace TranslocatorRelocator.src.block
         {
             player.SendMessage(GlobalConstants.GeneralChatGroup, "[Translocator] " + message, EnumChatType.Notification);
         }
+
+        private void SetChargeUp(int tenths)
+        {
+            chargeUpTenths = TranslocatorChargeUp.Validate(tenths);
+            TeleportWarmupSec = TranslocatorChargeUp.ToSeconds(chargeUpTenths);
+        }
+
         public override void FromTreeAttributes(ITreeAttribute tree, IWorldAccessor worldAccessForResolve)
         {
             base.FromTreeAttributes(tree, worldAccessForResolve);
-            linkKey = tree.GetString("linkkey");
+            linkKey = tree.GetString("linkkey") ?? "";
             isLinked = tree.GetBool("isLinked");
             travelHome = tree.GetBool("trfTravelHome");
             homeDesignationVisual = tree.GetBool("trfIsHomeVisual");
+            ReadTravelAttributes(tree);
 
             if (worldAccessForResolve == null || worldAccessForResolve.Side != EnumAppSide.Client)
             {
@@ -657,6 +674,7 @@ namespace TranslocatorRelocator.src.block
             tree.SetBool("isLinked", isLinked);
             tree.SetBool("trfTravelHome", travelHome);
             tree.SetBool("trfIsHomeVisual", homeDesignationVisual);
+            WriteTravelAttributes(tree);
         }
 
         public override bool OnTesselation(ITerrainMeshPool mesher, ITesselatorAPI tessThreadTesselator)

@@ -17,4 +17,7 @@ public class EditLinkKeyPacket
 
     [ProtoMember(5)]
     public string[] NetworkNames;
+
+    [ProtoMember(7)]
+    internal TranslocatorRelocator.src.TravelSettingsSnapshot TravelSettings;
 }

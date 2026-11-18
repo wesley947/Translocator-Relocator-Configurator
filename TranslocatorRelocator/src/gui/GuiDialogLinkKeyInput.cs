@@ -9,19 +9,24 @@ namespace TranslocatorRelocator.src.gui
 {
     public class GuiDialogLinkKeyInput : GuiDialogGeneric
     {
-        private BlockPos blockEntityPos;
+        private readonly BlockPos blockEntityPos;
+        private readonly string initialLinkKey;
+        private readonly bool initialIsHome;
 
         const int MAX_KEY_LENGHT = 16;
         private bool makeHome;
-        private readonly string originalNetwork;
         private readonly int initialParticleMode;
+        private readonly TravelSettingsSnapshot travelSettings;
 
-        public GuiDialogLinkKeyInput(string DialogTitle, BlockPos pos, string linkKey, bool isHome, string[] networkNames, int initialParticleMode, ICoreClientAPI capi) : base(DialogTitle, capi)
+        internal GuiDialogLinkKeyInput(string DialogTitle, BlockPos pos, string linkKey, bool isHome,
+            string[] networkNames, int initialParticleMode, TravelSettingsSnapshot travelSettings, ICoreClientAPI capi) : base(DialogTitle, capi)
         {
             blockEntityPos = pos;
+            initialLinkKey = linkKey;
+            initialIsHome = isHome;
             makeHome = isHome;
-            originalNetwork = linkKey;
             this.initialParticleMode = Math.Clamp(initialParticleMode, 0, 2);
+            this.travelSettings = travelSettings ?? new TravelSettingsSnapshot { Network = linkKey, IsHome = isHome };
             // First choice is only a label. Choosing a real network copies its name
             // into the original editable field; players can still type any name.
             string[] available = (networkNames ?? Array.Empty<string>())
@@ -36,10 +41,10 @@ namespace TranslocatorRelocator.src.gui
             displayNames[0] = "Networks...";
             ElementBounds textInputBounds = ElementBounds.Fixed(0.0, 0.0, (MAX_KEY_LENGHT*10)+26, 28);
             ElementBounds clipBounds1 = textInputBounds.ForkBoundingParent().WithFixedPosition(0.0, 30.0);
-            ElementBounds cancelButtonBounds = ElementBounds.FixedSize(0.0, 0.0).FixedUnder(clipBounds1, 56.0).WithAlignment(EnumDialogArea.LeftFixed).WithFixedPadding(8.0, 2.0).WithFixedAlignmentOffset(-1.0, 0.0);
-            ElementBounds saveButtonBounds = ElementBounds.FixedSize(0.0, 0.0).FixedUnder(clipBounds1, 56.0).WithAlignment(EnumDialogArea.RightFixed).WithFixedPadding(10.0, 2.0).WithFixedAlignmentOffset(6, 0);
-            ElementBounds shadeElementBounds = ElementBounds.FixedSize(334, 150).WithFixedPadding(GuiStyle.ElementToDialogPadding);
-            ElementBounds mainBounds = ElementStdBounds.AutosizedMainDialog.WithAlignment(EnumDialogArea.RightMiddle).WithFixedAlignmentOffset(0.0 - GuiStyle.DialogToScreenPadding, 0.0);
+            const double width = 334;
+            ElementBounds shadeElementBounds = ElementBounds.FixedSize(width, 132)
+                .WithFixedPadding(GuiStyle.ElementToDialogPadding);
+            ElementBounds mainBounds = ConfiguratorFrame.Centered(shadeElementBounds);
             CairoFont cairoFont = CairoFont.TextInput().WithFontSize(20).WithFont("Consolas");
             cairoFont.LineHeightMultiplier = 0.9;
             var composer = capi.Gui.CreateCompo("blockentitytexteditordialog", mainBounds)
@@ -49,17 +54,17 @@ namespace TranslocatorRelocator.src.gui
                 .BeginClip(clipBounds1)
                 .AddTextInput(textInputBounds, OnTextInputChanged, cairoFont, "linkKey")
                 .EndClip()
-                .AddDropDown(choices, displayNames, 0, OnNetworkChosen, ElementBounds.Fixed(199, 30, 128, 28), "existingNetworks")
-                .AddStaticText("Set as Base", CairoFont.WhiteSmallText(), ElementBounds.Fixed(95, 118, 128, 25))
-                .AddSwitch(value => makeHome = value, ElementBounds.Fixed(211, 112, 36, 36), "makeHome");
-            if (isHome)
-                composer.AddSmallButton("Rename Network", OnRenameNetwork,
-                    ElementBounds.Fixed(0, 69, 162, 27));
-            composer.AddSmallButton("Particle Colors...", OnParticleColors,
-                ElementBounds.Fixed(isHome ? 170 : 0, 69, 163, 27));
+                .AddDropDown(choices, displayNames, 0, OnNetworkChosen, ElementBounds.Fixed(199, 30, 135, 28), "existingNetworks");
+            if (isHome && !string.IsNullOrEmpty(linkKey))
+                composer.AddSmallButton("Rename Network…", () => OnRenameNetwork(linkKey),
+                    ElementBounds.Fixed(174, 69, 160, 27), key: "renameNetwork");
+
             base.SingleComposer = composer
-                .AddSmallButton(Lang.Get("Cancel"), OnButtonCancel, cancelButtonBounds)
-                .AddSmallButton(Lang.Get("Save"), OnButtonSave, saveButtonBounds)
+                .AddSmallButton("Network Options…", OnNetworkOptions, ElementBounds.Fixed(0, 69, 162, 27), key: "networkOptions")
+                .AddStaticText("Set as Base", CairoFont.WhiteSmallText(), ElementBounds.Fixed(104, 108, 103, 24))
+                .AddSwitch(value => makeHome = value, ElementBounds.Fixed(203, 100, 32, 32), "makeHome")
+                .AddSmallButton(Lang.Get("Cancel"), OnButtonCancel, ElementBounds.Fixed(0, 102, 78, 28), key: "cancel")
+                .AddSmallButton(Lang.Get("Save"), OnButtonSave, ElementBounds.Fixed(width - 78, 102, 78, 28), key: "save")
                 .EndChildElements()
                 .Compose();
             base.SingleComposer.GetTextInput("linkKey").SetMaxHeight(100);
@@ -93,23 +98,25 @@ namespace TranslocatorRelocator.src.gui
 
         private bool OnButtonSave()
         {
-            string linkKey = base.SingleComposer.GetTextInput("linkKey").GetText();
-            OnSave(linkKey);
+            string enteredKey = SingleComposer.GetTextInput("linkKey").GetText();
+            string newKey = enteredKey.Trim();
+            bool keyChanged = enteredKey != initialLinkKey && newKey != initialLinkKey;
+            if (keyChanged || makeHome != initialIsHome) OnSave(newKey);
             TryClose();
             return true;
         }
 
-        private bool OnParticleColors()
+        private bool OnNetworkOptions()
         {
             TryClose();
-            new GuiDialogParticleColors(capi, initialParticleMode).TryOpen();
+            new GuiDialogNetworkOptions(blockEntityPos, travelSettings, capi, initialParticleMode).TryOpen();
             return true;
         }
 
-        private bool OnRenameNetwork()
+        private bool OnRenameNetwork(string currentNetwork)
         {
             TryClose();
-            new GuiDialogNetworkRenameInput(blockEntityPos, originalNetwork, capi).TryOpen();
+            new GuiDialogNetworkRenameInput(blockEntityPos, currentNetwork, capi).TryOpen();
             return true;
         }
 
@@ -118,6 +125,8 @@ namespace TranslocatorRelocator.src.gui
             TryClose();
             return true;
         }
+
+        public override bool OnEscapePressed() => OnButtonSave();
 
         public override void OnKeyDown(KeyEvent args)
         {
@@ -134,7 +143,7 @@ namespace TranslocatorRelocator.src.gui
             byte[] data = SerializerUtil.Serialize(new EditLinkKeyPacket
             {
                 LinkKey = linkKey,
-                IsHome = makeHome,
+                IsHome = makeHome
             });
             capi.Network.SendBlockEntityPacket(blockEntityPos, 1002, data);
         }

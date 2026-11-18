@@ -3,7 +3,7 @@
 An enhanced version of **Translocator Relocator** for Vintage Story 1.22.7, building upon the original mod by **Windows98** and the compatibility fork by **Tirello**.
 
 **Mod ID:** `translocatorconfigurator`  
-**Version:** 1.0.12<br>
+**Version:** 1.0.15<br>
 **License:** MIT
 
 ## Features
@@ -14,8 +14,10 @@ Relocate repaired static translocators, connect them into named networks, and en
 
 - **Home Base Destinations:** Designate one Home Base translocator per network.
 - **Travel Modes:** Right-click to toggle between Random and Go Home.
+- The **Travel** tab in **Network Options** configures charge-up time and landing. Edit the network defaults at its Home Base or from any network member if it has no Home Base. Individual pads inherit the network defaults. Use **Travel** to set local overrides.
+- **Land Setting** offers **Front** and **Pad**. With **Pad**, standing on the destination translocator starts its next charge-up. Home Base arrivals use **Front**.
 - **Visual Indicators:** Original green particles for Random, red for Go Home, and purple for the designated Home Base.
-- **Particle Configurator** offers nine color swatches and independent 30–100% brightness for Random, Go Home, and Home Base. Set shared particle flow from 60% to 140%. Changes preview live and save per client. **Use Defaults** restores the original colors, 60% brightness, and 100% flow. Particles glow in darkness with or without VSPT Path Tracing.
+- The **Particles** tab in **Network Options** offers nine color swatches and independent 30–100% brightness for Random, Go Home, and Home Base. Set shared particle flow from 60% to 140%. The selected swatch previews brightness, and the 60% default can be restored for each mode. Changes preview live and save per client. **Use Defaults** restores the original colors, 60% brightness, and 100% flow. Particles glow in darkness with or without VSPT Path Tracing.
 - **Network Dropdown:** Select existing networks or enter names manually.
 - **Network-Wide Renaming:** Rename an entire network, including translocators in unloaded chunks.
 - **Safety Confirmations:** Prevent accidental Home Base replacement and conflicting network names.
@@ -29,12 +31,14 @@ Relocate repaired static translocators, connect them into named networks, and en
 |---|---|
 | Toggle Random / Go Home | Right-click |
 | Open Translocator Configurator | Shift + Right-click |
-| Rename entire network | Shift + Right-click the designated Home Base translocator |
-| Open Particle Configurator | Shift + Right-click, then **Particle Colors...** |
+| Rename entire network | At Home Base, open **Translocator Configurator → Rename Network…** |
+| Open Network Options | Shift + Right-click, then **Network Options…** (opens on **Particles**) |
 
 **Important:** Network-wide renaming is available only from the designated Home Base translocator.
 
-Particle Configurator preferences are stored locally in `ModConfig/translocatorconfigurator-particles.json`. The customizable colors and flow apply to falling particle streams.
+**Save** and **Escape** apply changes in the Translocator Configurator. Fixed dialogs open centered. Choose **Movable** from a window's title-bar menu to save its position, or choose **Fixed** to return it to center.
+
+Particle preferences are stored locally in `ModConfig/translocatorconfigurator-particles.json`. The customizable colors and flow apply to falling particle streams.
 
 ## Installation and Upgrading
 
